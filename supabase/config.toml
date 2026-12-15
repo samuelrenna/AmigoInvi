@@ -1,0 +1,26 @@
+project_id = "amigo-invisible"
+
+# Las funciones validan sus propios tokens (admin / invitación / participante),
+# así que no exigimos el JWT de Supabase Auth. Esto además permite usar las
+# nuevas claves "publishable" (sb_publishable_...) en el frontend.
+
+[functions.create-group]
+verify_jwt = false
+
+[functions.join-group]
+verify_jwt = false
+
+[functions.get-admin-dashboard]
+verify_jwt = false
+
+[functions.update-wishes]
+verify_jwt = false
+
+[functions.close-group]
+verify_jwt = false
+
+[functions.run-draw]
+verify_jwt = false
+
+[functions.get-my-result]
+verify_jwt = false
