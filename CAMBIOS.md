@@ -77,7 +77,7 @@ Requisitos: Node.js 20 o superior (probado con Node 24.11 y npm 11.6).
    ```powershell
    npm run dev
    ```
-   Abre http://localhost:5173. Sin Supabase verás la franja amarilla de aviso; las pantallas se pueden recorrer, pero no se guarda nada.
+   Abre http://localhost:5173. Con `.env.local` (ver sección 4), la app usa el Supabase real y los grupos se guardan de verdad. Sin ese archivo verás una franja amarilla de aviso: las pantallas se pueden recorrer, pero no se guarda nada.
 5. Para comprobar que la versión de producción compila:
    ```powershell
    npm run build
@@ -92,14 +92,45 @@ Otros comandos útiles:
 
 ---
 
-## 4. Pendiente (siguiente fase)
+## 4. Fase Supabase — 18/12/2026 (hecha)
 
-### Supabase
-1. Crear un proyecto en Supabase.
-2. Ejecutar `supabase/migrations/001_init.sql` (SQL Editor o CLI).
-3. Desplegar las 7 Edge Functions: `create-group`, `join-group`, `get-admin-dashboard`, `update-wishes`, `close-group`, `run-draw` y `get-my-result`. `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` las inyecta Supabase automáticamente en las funciones; no hay que configurarlas a mano.
-4. Copiar `.env.example` a `.env.local` y rellenar `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (la clave anon o la publishable, nunca la service role).
-5. Probar el flujo completo en local: crear grupo → unirse con 3 nombres → añadir deseos → cerrar → sortear → ver resultado.
+### Qué se creó
+| Elemento | Valor |
+|---|---|
+| Proyecto | `amigo-invisible` (ref `lvbswvyipxirflcvdcgc`) |
+| Región | Europa, París (`eu-west-3`) |
+| Plan | Gratuito ($0/mes). Ojo: se pausa tras ~1 semana sin uso; se reactiva desde el panel sin perder datos. |
+| URL de la API | `https://lvbswvyipxirflcvdcgc.supabase.co` |
+| Panel | https://supabase.com/dashboard/project/lvbswvyipxirflcvdcgc |
+
+### Cómo se hizo
+1. **Proyecto**: se creó desde Claude con el conector de Supabase, en la organización "samuel's projects" (plan Free). El proyecto antiguo `supabase-rose-river` no se tocó y sigue pausado.
+2. **Base de datos**: se aplicó `supabase/migrations/001_init.sql` tal cual.
+3. **Aviso de seguridad corregido**: Supabase avisaba de que la función del trigger `enforce_max_five_wishes` no tenía `search_path` fijo. Se añadió y aplicó `supabase/migrations/002_fix_function_search_path.sql`. El otro aviso, "RLS activado sin políticas", es intencionado: así nadie puede leer las tablas directamente.
+4. **Edge Functions**: se desplegaron las 7 (`create-group`, `join-group`, `get-admin-dashboard`, `update-wishes`, `close-group`, `run-draw`, `get-my-result`) con `verify_jwt = false`, igual que en `supabase/config.toml`. Cada una se subió con los archivos de `_shared/` que importa. `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` las pone Supabase automáticamente.
+5. **`.env.local`**: se creó con la URL y la clave **publishable** (`sb_publishable_...`). Es la clave pública pensada para el navegador. Está en `.gitignore` y no se sube a git.
+
+### Cómo se comprobó
+- **Prueba de punta a punta** (`tests/e2e/flujo-completo.mjs`): 22 comprobaciones contra las funciones reales, todas correctas:
+  - crear grupo y unir 4 personas;
+  - rechazo de nombre duplicado, de URL `javascript:`, del 6º deseo, de sorteo sin cerrar, de altas tras cerrar, de doble sorteo y de token falso;
+  - el panel del organizador no expone asignaciones;
+  - el resultado está oculto antes del sorteo;
+  - tras el sorteo nadie se regala a sí mismo, cada persona recibe un solo regalo y no hay parejas A↔B;
+  - quien regala ve la lista de deseos de su destinatario.
+- **RLS**: leyendo las 5 tablas directamente con la clave pública se obtiene `[]` aunque tengan datos.
+- **Frontend**: con `npm run dev` desaparece la franja amarilla. Se creó un grupo desde `/create` y se abrió en `/admin` sin errores en consola.
+- Los datos de prueba se borraron después; la base de datos quedó vacía.
+
+### Cómo repetir la prueba de punta a punta
+```powershell
+npm run test:e2e
+```
+Crea un grupo llamado "Prueba E2E" en la base de datos real. Puedes borrarlo desde el panel de Supabase (Table Editor → `groups`); al borrarlo se eliminan también sus participantes, deseos y asignaciones.
+
+---
+
+## 5. Pendiente (siguiente fase)
 
 ### Vercel
 1. Subir el repositorio a GitHub.
@@ -108,4 +139,5 @@ Otros comandos útiles:
 
 ### Notas
 - `npm audit` avisa de 3 vulnerabilidades, todas en `vitest` (solo pruebas). No forman parte de la web publicada. Se puede actualizar a una versión mayor de vitest más adelante.
-- En este equipo no están instalados los programas de línea de comandos de Supabase, Vercel ni Deno. Para la fase de Supabase no hacen falta si se hace desde el panel web o desde Claude.
+- En este equipo no están instalados los programas de línea de comandos de Supabase, Vercel ni Deno. No han hecho falta: Supabase se configuró con el conector desde Claude.
+- Si cambias una Edge Function en `supabase/functions/`, hay que volver a desplegarla. Pídeselo a Claude o usa el CLI de Supabase: `supabase functions deploy <nombre>`.
