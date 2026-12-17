@@ -130,7 +130,44 @@ Crea un grupo llamado "Prueba E2E" en la base de datos real. Puedes borrarlo des
 
 ---
 
-## 5. Pendiente (siguiente fase)
+## 5. Seguridad de la base de datos — 18/12/2026
+
+### Cómo está protegida
+La web nunca habla directamente con la base de datos. Todo pasa por las 7 Edge Functions, que:
+- usan la clave **service_role**, que vive solo en el servidor de Supabase y nunca llega al navegador;
+- comprueban el token correspondiente (admin, invitación o participante) antes de hacer nada.
+
+Hay tres capas de protección:
+1. **Permisos (migración 003)**: los roles públicos de la API (`anon`, `authenticated`) ya no tienen **ningún** permiso sobre las tablas. Supabase da por defecto todos los permisos, incluido `TRUNCATE` (vaciar una tabla), que RLS no controla; se han retirado. También para las tablas que se creen en el futuro.
+2. **RLS activado en las 5 tablas, sin políticas**: aunque alguien recuperara un permiso, RLS deniega todas las filas.
+3. **Tokens hasheados**: en `access_tokens` solo se guarda el SHA-256 de cada token. Ni con acceso a la base de datos se pueden obtener los enlaces de los participantes.
+
+### Inyección SQL
+Las Edge Functions no construyen SQL con texto. Usan el cliente de Supabase (`.eq()`, `.insert()`…), que envía los valores como parámetros, nunca como código. Además, los tokens se convierten en un hash antes de buscarlos, así que cualquier carácter especial desaparece.
+
+### Pruebas de ataque realizadas (todas bloqueadas)
+| Ataque | Resultado |
+|---|---|
+| Leer las 5 tablas con la clave pública | `permission denied` |
+| Insertar un grupo o un token ADMIN falso | `permission denied` |
+| Cambiar el estado o el nombre de un grupo real | 0 filas cambiadas; el grupo quedó intacto |
+| Borrar los tokens de un grupo real | 0 filas borradas |
+| Llamar por RPC a la función del trigger | No expuesta (404) |
+| GraphQL | Extensión desactivada |
+| Nombre de grupo `x'); DROP TABLE public.groups; --` | Se guarda como texto normal; las tablas siguen intactas |
+| Tokens `' OR '1'='1' --`, filtros PostgREST u objetos JSON | 401 "no válido" |
+| Buscar claves secretas en la web compilada (`dist/`) | Solo está la clave publicable |
+
+Supabase ya no muestra ningún aviso de seguridad, salvo "RLS activado sin políticas", que es intencionado.
+
+### Riesgos que quedan (no críticos para un MVP)
+- **Spam**: cualquiera puede llamar muchas veces a `create-group`, y quien tenga un enlace de invitación puede apuntar muchos nombres. No hay límite de peticiones. Se puede añadir más adelante si hace falta.
+- **Quien tenga un enlace, tiene acceso**: los enlaces privados son la "contraseña". Si alguien reenvía su enlace personal, otra persona verá su resultado.
+- **Tu cuenta**: la seguridad final depende de las cuentas de Supabase y Vercel. Activa la verificación en dos pasos (2FA) en ambas.
+
+---
+
+## 6. Pendiente (siguiente fase)
 
 ### Vercel
 1. Subir el repositorio a GitHub.
