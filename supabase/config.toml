@@ -1,26 +1,18 @@
 project_id = "amigo-invisible"
 
-# Las funciones validan sus propios tokens (admin / invitación / participante),
-# así que no exigimos el JWT de Supabase Auth. Esto además permite usar las
-# nuevas claves "publishable" (sb_publishable_...) en el frontend.
+# Las funciones verifican la sesión del usuario dentro del código
+# (supabase.auth.getUser en _shared/auth.ts), así que no usamos la verificación
+# de JWT del gateway. Esto además permite usar las claves "publishable"
+# (sb_publishable_...) y que invites.preview funcione sin sesión.
 
-[functions.create-group]
+[functions.groups]
 verify_jwt = false
 
-[functions.join-group]
+[functions.invites]
 verify_jwt = false
 
-[functions.get-admin-dashboard]
+[functions.group-admin]
 verify_jwt = false
 
-[functions.update-wishes]
-verify_jwt = false
-
-[functions.close-group]
-verify_jwt = false
-
-[functions.run-draw]
-verify_jwt = false
-
-[functions.get-my-result]
+[functions.wishes]
 verify_jwt = false

@@ -123,14 +123,13 @@ Otros comandos útiles:
 - Los datos de prueba se borraron después; la base de datos quedó vacía.
 
 ### Cómo repetir la prueba de punta a punta
-```powershell
-npm run test:e2e
-```
-Crea un grupo llamado "Prueba E2E" en la base de datos real. Puedes borrarlo desde el panel de Supabase (Table Editor → `groups`); al borrarlo se eliminan también sus participantes, deseos y asignaciones.
+La prueba cambió con las cuentas de usuario: ver la sección 6.
 
 ---
 
 ## 5. Seguridad de la base de datos — 18/12/2026
+
+> Esta sección describe la versión **con tokens** (sin cuentas). Las capas 1 y 2 y la protección contra inyección SQL siguen igual; lo que cambió con las cuentas está en la sección 6.
 
 ### Cómo está protegida
 La web nunca habla directamente con la base de datos. Todo pasa por las 7 Edge Functions, que:
@@ -167,12 +166,105 @@ Supabase ya no muestra ningún aviso de seguridad, salvo "RLS activado sin polí
 
 ---
 
-## 6. Pendiente (siguiente fase)
+## 6. Cuentas de usuario — 18/12/2026 (rama `feature/cuentas-usuario`)
+
+### Qué cambia para quien usa la web
+- Cada persona tiene una **cuenta** (email y contraseña). Desde "Mis sorteos" ve los sorteos que organiza y en los que participa.
+- **Crear sorteo**: con la casilla "Participo yo también" (marcada por defecto). Si la desmarcas, solo organizas.
+- **Invitar**: el organizador copia el **enlace de invitación** desde la página del sorteo y lo comparte. Solo él lo ve, y puede **crear un enlace nuevo**, que anula el anterior.
+- **Unirse**: quien abre el enlace ve el nombre del sorteo y quién lo organiza.
+  - Si no tiene cuenta, la crea (o inicia sesión) y **queda unido al sorteo automáticamente**.
+  - Si ya hay alguien con su mismo nombre en ese sorteo, se le pide otro nombre visible.
+  - Desde ese momento es un usuario completo: puede crear sus propios sorteos e invitar a otros.
+- **El organizador puede**:
+  - editar el nombre y la descripción;
+  - quitar participantes (con inscripciones abiertas);
+  - cerrar y reabrir inscripciones;
+  - cancelar o borrar el sorteo;
+  - realizar el sorteo (pide confirmación).
+- **Privacidad**: igual que antes. Cada persona ve solo a quién regala. El organizador tampoco ve las asignaciones.
+
+### Cómo se hizo
+- **Base de datos** (`supabase/migrations/004_user_accounts.sql`, aplicada):
+  - tabla nueva `profiles` (nombre visible), que se rellena sola al registrarse gracias a un trigger sobre `auth.users`;
+  - `groups` gana `owner_id` (dueño) e `invite_token` (enlace secreto de 48 caracteres, único);
+  - `participants` gana `user_id`, y una persona solo puede estar una vez por sorteo;
+  - se borró `access_tokens`: ya no hay tokens de organizador ni de participante.
+- **Edge Functions**: las 7 antiguas se sustituyeron por 4 nuevas. Todas comprueban la sesión del usuario (el JWT de Supabase Auth) en el servidor:
+
+| Función | Acciones |
+|---|---|
+| `groups` | `create`, `list_mine`, `get` (detalle según el papel de cada uno) |
+| `invites` | `preview` (sin sesión), `join` |
+| `group-admin` | `update`, `remove_participant`, `close`, `reopen`, `cancel`, `delete`, `regenerate_invite`, `draw`. Solo el organizador |
+| `wishes` | `create`, `delete`. Solo el propio participante |
+
+  El código común está en `supabase/functions/_shared/` (`common.ts`, `auth.ts`, `groups.ts`). El algoritmo del sorteo (`drawAlgorithm.ts`) no ha cambiado.
+- Las 7 funciones antiguas siguen existiendo en Supabase, pero ahora solo responden "410 retirada". El conector no puede borrarlas. Puedes eliminarlas en **Edge Functions** del panel: `create-group`, `join-group`, `get-admin-dashboard`, `update-wishes`, `close-group`, `run-draw` y `get-my-result`.
+- **Frontend**:
+  - `src/lib/auth.tsx` gestiona la sesión: entrar, registrarse, salir, y rutas que exigen sesión;
+  - páginas nuevas: `/login`, `/register`, `/dashboard`, `/groups/:id` (participantes, mis deseos, mi resultado y panel del organizador) y `/join/:enlace`;
+  - las páginas antiguas `/admin`, `/my-wishes` y `/my-result` redirigen a "Mis sorteos".
+
+### Seguridad con cuentas
+- La web sigue sin tocar las tablas: todo pasa por las Edge Functions. Con la sesión de un usuario, leer o escribir tablas directamente da `permission denied`.
+- Cada acción comprueba en el servidor quién eres:
+  - quien no es organizador recibe 403;
+  - quien no es miembro del sorteo recibe 404, para no revelar que el sorteo existe;
+  - sin sesión, 401.
+- El enlace de invitación solo sirve para **unirse**. Quien lo tiene no ve deseos ni resultados hasta que entra con su cuenta.
+- Las redirecciones después de iniciar sesión solo van a rutas internas de la web.
+
+### Cómo se comprobó
+- `npm test` (4/4), `npm run build` y comprobación de tipos de las Edge Functions: sin errores.
+- **Prueba de punta a punta** (`npm run test:e2e`): **58 de 58 comprobaciones correctas** contra el Supabase real. Cubre:
+  - 401 sin sesión;
+  - crear, invitar y unirse, incluido el choque de nombres;
+  - 403 y 404 por permisos;
+  - deseos: máximo 5, URL `javascript:` rechazada, texto con SQL guardado como texto;
+  - editar, cerrar, reabrir y regenerar el enlace;
+  - sorteo sin autorregalos ni parejas recíprocas;
+  - que el organizador no recibe asignaciones;
+  - acceso directo a tablas bloqueado;
+  - borrado.
+- **En el navegador**:
+  - Ana entra y crea un sorteo;
+  - se abre el enlace sin sesión, se pulsa "Ya tengo cuenta" y se entra como Bruno, que vuelve solo al sorteo ya unido;
+  - Bruno añade un deseo;
+  - Ana cierra inscripciones y sortea;
+  - cada uno ve solo su resultado. Sin errores en consola.
+- Avisos de seguridad de Supabase: el de siempre ("RLS sin políticas", intencionado) y uno nuevo de Auth, "Leaked password protection" (ver abajo).
+- Los usuarios y sorteos de prueba se borraron; la base de datos quedó vacía.
+
+### Cómo repetir la prueba de punta a punta
+1. Crea los usuarios de prueba: copia `tests/e2e/seed-users.sql` en el **SQL Editor** de Supabase y ejecútalo. Crea 5 cuentas `e2e-…@amigo-invisible.test`, ya confirmadas, sin enviar correos.
+2. Ejecuta la prueba:
+   ```powershell
+   npm run test:e2e
+   ```
+   Al terminar, borra el sorteo que crea.
+3. Borra los usuarios de prueba en el SQL Editor:
+   ```sql
+   delete from auth.users where email like 'e2e-%@amigo-invisible.test';
+   ```
+
+### Pasos manuales en el panel de Supabase
+- **Imprescindible: desactivar "Confirm email"** en [Authentication → Sign In / Providers → Email](https://supabase.com/dashboard/project/lvbswvyipxirflcvdcgc/auth/providers). El plan gratuito solo envía correos a los miembros del equipo de Supabase, así que con la confirmación activada nadie más puede terminar el registro. Al probarlo, Supabase respondió "email rate limit exceeded": la confirmación **sigue activada**.
+- Opcional: activar **"Leaked password protection"**, que impide usar contraseñas filtradas en internet. Está en la configuración de contraseñas de Auth y puede requerir un plan de pago.
+- Al publicar en Vercel: añadir la URL pública en **Authentication → URL Configuration** (Site URL).
+
+---
+
+## 7. Pendiente (siguiente fase)
 
 ### Vercel
 1. Subir el repositorio a GitHub.
 2. Importarlo en Vercel. `vercel.json` ya configura el build (`npm run build`) y la salida (`dist`).
 3. Añadir en Vercel las variables `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
+
+### Cuentas
+- Recuperar contraseña ("He olvidado mi contraseña"), confirmación de email y avisos por correo necesitan un servicio de correo propio, por ejemplo Resend, configurado como SMTP en Supabase.
+- Límite de peticiones contra el spam de registros y de sorteos.
 
 ### Notas
 - `npm audit` avisa de 3 vulnerabilidades, todas en `vitest` (solo pruebas). No forman parte de la web publicada. Se puede actualizar a una versión mayor de vitest más adelante.

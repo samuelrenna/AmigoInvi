@@ -1,11 +1,6 @@
 import type { GroupStatus } from '../types/database';
 
-const ADMIN_TOKEN_KEY = 'ai_admin_token';
-const PARTICIPANT_TOKEN_KEY = 'ai_participant_token';
-
-export function normalizeParticipantName(raw: string): string {
-  return raw.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
-}
+const PENDING_INVITE_KEY = 'ai_pending_invite';
 
 export function isValidHttpUrl(value: string): boolean {
   const trimmed = value.trim();
@@ -18,68 +13,41 @@ export function isValidHttpUrl(value: string): boolean {
   }
 }
 
-export function getStoredAdminToken(): string | null {
+/**
+ * Devuelve una ruta interna segura para redirigir tras iniciar sesión.
+ * Evita redirecciones a otros dominios (p. ej. ?next=//sitio-malicioso.com).
+ */
+export function safeNextPath(next: string | null | undefined, fallback = '/dashboard'): string {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return fallback;
+  return next;
+}
+
+/** Invitación abierta antes de tener sesión: se recupera al terminar el registro. */
+export function getPendingInvite(): string | null {
   try {
-    return sessionStorage.getItem(ADMIN_TOKEN_KEY);
+    return sessionStorage.getItem(PENDING_INVITE_KEY);
   } catch {
     return null;
   }
 }
 
-export function setStoredAdminToken(token: string | null): void {
+export function setPendingInvite(inviteToken: string | null): void {
   try {
-    if (token) {
-      sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
-    } else {
-      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
-    }
+    if (inviteToken) sessionStorage.setItem(PENDING_INVITE_KEY, inviteToken);
+    else sessionStorage.removeItem(PENDING_INVITE_KEY);
   } catch {
     // Ignorar errores de almacenamiento en contextos restringidos
   }
 }
 
-export function getStoredParticipantToken(): string | null {
-  try {
-    return sessionStorage.getItem(PARTICIPANT_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setStoredParticipantToken(token: string | null): void {
-  try {
-    if (token) {
-      sessionStorage.setItem(PARTICIPANT_TOKEN_KEY, token);
-    } else {
-      sessionStorage.removeItem(PARTICIPANT_TOKEN_KEY);
-    }
-  } catch {
-    // Ignorar errores de almacenamiento en contextos restringidos
-  }
-}
-
-export function extractTokenFromHashOrQuery(paramName: string): string | null {
-  const hash = window.location.hash;
-  if (hash && hash.length > 1) {
-    const hashParams = new URLSearchParams(hash.slice(1));
-    const fromHash = hashParams.get(paramName);
-    if (fromHash) return fromHash;
-  }
-  const searchParams = new URLSearchParams(window.location.search);
-  return searchParams.get(paramName);
-}
-
-export function clearSensitiveUrlFragment(): void {
-  if (window.location.hash) {
-    const cleanUrl = window.location.pathname + window.location.search;
-    window.history.replaceState(null, '', cleanUrl);
-  }
+export function buildInviteUrl(inviteToken: string): string {
+  return `${window.location.origin}/join/${inviteToken}`;
 }
 
 export function formatStatusLabel(status: GroupStatus): string {
   switch (status) {
     case 'OPEN':
-      return 'Abierto';
+      return 'Inscripciones abiertas';
     case 'CLOSED':
       return 'Inscripciones cerradas';
     case 'DRAWN':

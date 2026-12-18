@@ -1,163 +1,197 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { UserPlus, Check, Copy, ArrowRight } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Gift, LogIn, UserPlus } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Alert } from '../../components/feedback/Alert';
+import { Field } from '../../components/ui/Field';
 import { invokeEdgeFunction } from '../../lib/supabase';
-import { setStoredParticipantToken } from '../../lib/utils';
+import { useAuth } from '../../lib/auth';
+import { setPendingInvite } from '../../lib/utils';
+import type { InvitePreview } from '../../types/database';
+import { StatusBadge } from '../groups/StatusBadge';
 
-interface JoinGroupResponse {
-  group_name: string;
-  participant_id: string;
-  display_name: string;
-  participant_token: string;
-  private_access_url: string;
+interface JoinResponse {
+  group_id: string;
+  already_member: boolean;
 }
 
 export function JoinGroupPage() {
-  const { inviteToken } = useParams<{ inviteToken: string }>();
-  const [displayName, setDisplayName] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [joined, setJoined] = useState<JoinGroupResponse | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { inviteToken = '' } = useParams<{ inviteToken: string }>();
+  const { session, loading: authLoading, displayName: profileName } = useAuth();
+  const navigate = useNavigate();
 
+  const [preview, setPreview] = useState<InvitePreview | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [needsOtherName, setNeedsOtherName] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customNameTried, setCustomNameTried] = useState(false);
+  const autoJoinTried = useRef(false);
+
+  const joinUrl = `/join/${inviteToken}`;
+
+  // Vista previa: funciona con y sin sesión
   useEffect(() => {
-    setError(null);
-    setJoined(null);
-  }, [inviteToken]);
+    if (authLoading) return;
+    let active = true;
+    invokeEdgeFunction<InvitePreview>('invites', { action: 'preview', invite_token: inviteToken }).then(
+      ({ data, error }) => {
+        if (!active) return;
+        if (error || !data) {
+          setPreviewError(error || 'No se pudo abrir la invitación.');
+          return;
+        }
+        setPreview(data);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [inviteToken, authLoading, session?.user.id]);
 
-  async function handleJoin(e: FormEvent) {
+  const join = useCallback(
+    async (displayName?: string) => {
+      setJoining(true);
+      setJoinError(null);
+      const { data, error, code } = await invokeEdgeFunction<JoinResponse>('invites', {
+        action: 'join',
+        invite_token: inviteToken,
+        ...(displayName ? { display_name: displayName } : {}),
+      });
+      setJoining(false);
+      if (error || !data) {
+        if (code === 'NAME_TAKEN') setNeedsOtherName(true);
+        setJoinError(error || 'No se pudo completar la inscripción.');
+        return;
+      }
+      setPendingInvite(null);
+      navigate(`/groups/${data.group_id}`, { replace: true, state: { justJoined: !data.already_member } });
+    },
+    [inviteToken, navigate]
+  );
+
+  // Ya es miembro (u organizador): directo al sorteo.
+  // Con sesión y sorteo abierto: unirse automáticamente con el nombre del perfil.
+  useEffect(() => {
+    if (!preview || !session) return;
+    if ((preview.is_member || preview.is_owner) && preview.group_id) {
+      setPendingInvite(null);
+      navigate(`/groups/${preview.group_id}`, { replace: true });
+      return;
+    }
+    if (preview.status === 'OPEN' && !autoJoinTried.current) {
+      autoJoinTried.current = true;
+      void join();
+    }
+  }, [preview, session, navigate, join]);
+
+  // Sin sesión: recordar la invitación para recuperarla tras registrarse
+  useEffect(() => {
+    if (!authLoading && !session && preview?.status === 'OPEN') setPendingInvite(inviteToken);
+  }, [authLoading, session, preview?.status, inviteToken]);
+
+  function handleCustomName(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-
-    if (!inviteToken) {
-      setError('Falta el token de invitación en la URL.');
-      return;
-    }
-
-    const trimmed = displayName.trim();
-    if (!trimmed) {
-      setError('Indica tu nombre para unirte al grupo.');
-      return;
-    }
-
-    setLoading(true);
-    const { data, error: fnError } = await invokeEdgeFunction<
-      JoinGroupResponse,
-      { invite_token: string; display_name: string }
-    >('join-group', {
-      invite_token: inviteToken,
-      display_name: trimmed,
-    });
-    setLoading(false);
-
-    if (fnError || !data) {
-      setError(
-        fnError ||
-          'No fue posible incorporarte. Comprueba que el grupo esté abierto y que tu nombre no esté repetido.'
-      );
-      return;
-    }
-
-    setStoredParticipantToken(data.participant_token);
-    setJoined(data);
-  }
-
-  async function handleCopyLink() {
-    if (!joined) return;
-    try {
-      await navigator.clipboard.writeText(joined.private_access_url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setError('Copia tu enlace privado manualmente desde el campo de texto.');
-    }
+    if (!customName.trim()) return;
+    setCustomNameTried(true);
+    void join(customName.trim());
   }
 
   return (
     <div className="max-w-xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Unirte al sorteo</h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Elige cómo quieres que te vean los demás participantes dentro de este grupo.
-        </p>
+        <h1 className="text-2xl font-bold text-slate-900">Invitación a un sorteo</h1>
       </div>
 
-      {!joined ? (
-        <Card>
-          <form onSubmit={handleJoin} className="space-y-4">
-            <div>
-              <label
-                htmlFor="participant-name"
-                className="block text-sm font-medium text-slate-800 mb-1"
-              >
-                Tu nombre <span className="text-rose-600">*</span>
-              </label>
-              <input
-                id="participant-name"
-                type="text"
-                required
-                maxLength={60}
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Ej. Lucía"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/40 focus:border-rose-500"
-              />
-              <p className="mt-1.5 text-xs text-slate-500">
-                No puede coincidir con el nombre de otra persona ya inscrita en el grupo.
-              </p>
+      {previewError && (
+        <Alert variant="error" title="No se pudo abrir la invitación">
+          {previewError} Pide a quien organiza el sorteo que te envíe el enlace actualizado.
+        </Alert>
+      )}
+
+      {!preview && !previewError && <p className="text-sm text-slate-500">Cargando invitación…</p>}
+
+      {preview && (
+        <Card className="space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <Gift className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">{preview.group_name}</h2>
+                <p className="text-sm text-slate-600">
+                  Organiza <strong>{preview.owner_name}</strong> · {preview.participant_count}{' '}
+                  {preview.participant_count === 1 ? 'participante' : 'participantes'}
+                </p>
+              </div>
             </div>
+            <StatusBadge status={preview.status} />
+          </div>
+          {preview.group_description && <p className="text-sm text-slate-600">{preview.group_description}</p>}
+        </Card>
+      )}
 
-            {error && <Alert variant="error">{error}</Alert>}
+      {preview && preview.status !== 'OPEN' && !preview.is_member && (
+        <Alert variant="warning">
+          Las inscripciones de este sorteo ya no están abiertas, así que no es posible unirse.
+        </Alert>
+      )}
 
-            <Button type="submit" disabled={loading} className="w-full">
-              <UserPlus className="w-4 h-4" />
-              {loading ? 'Uniéndome...' : 'Unirme al grupo'}
+      {preview && preview.status === 'OPEN' && !session && !authLoading && (
+        <Card className="space-y-3">
+          <p className="text-sm text-slate-700">
+            Para unirte necesitas una cuenta. Al crearla (o al iniciar sesión) te añadiremos a este sorteo
+            automáticamente.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <Link to={`/register?next=${encodeURIComponent(joinUrl)}`} className="flex-1">
+              <Button className="w-full">
+                <UserPlus className="w-4 h-4" />
+                Crear cuenta y unirme
+              </Button>
+            </Link>
+            <Link to={`/login?next=${encodeURIComponent(joinUrl)}`} className="flex-1">
+              <Button variant="secondary" className="w-full">
+                <LogIn className="w-4 h-4" />
+                Ya tengo cuenta
+              </Button>
+            </Link>
+          </div>
+        </Card>
+      )}
+
+      {session && joining && <p className="text-sm text-slate-500">Uniéndote al sorteo…</p>}
+
+      {session && joinError && !needsOtherName && <Alert variant="error">{joinError}</Alert>}
+
+      {session && needsOtherName && (
+        <Card>
+          <form onSubmit={handleCustomName} className="space-y-4">
+            {customNameTried && joinError ? (
+              <Alert variant="error">{joinError}</Alert>
+            ) : (
+              <Alert variant="warning">
+                Ya hay alguien llamado «{profileName}» en este sorteo. Elige cómo quieres que te vean aquí.
+              </Alert>
+            )}
+            <Field
+              id="join-custom-name"
+              label="Nombre visible en este sorteo"
+              requiredMark
+              required
+              maxLength={60}
+              placeholder="Ej. Lucía G."
+              value={customName}
+              onChange={(e) => setCustomName(e.target.value)}
+            />
+            <Button type="submit" disabled={joining} className="w-full">
+              {joining ? 'Uniéndote…' : 'Unirme con este nombre'}
             </Button>
           </form>
         </Card>
-      ) : (
-        <div className="space-y-4">
-          <Alert variant="success" title={`¡Bienvenido/a, ${joined.display_name}!`}>
-            Ya formas parte de <strong>{joined.group_name}</strong>. Guarda tu enlace privado para
-            añadir tus deseos y descubrir tu asignación cuando toque.
-          </Alert>
-
-          <Card className="space-y-3">
-            <p className="text-sm font-semibold text-slate-900">Tu enlace privado personal</p>
-            <p className="text-xs text-slate-600">
-              No compartas este enlace con nadie: es tu llave personal para este sorteo.
-            </p>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                readOnly
-                value={joined.private_access_url}
-                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-700"
-              />
-              <Button variant="secondary" size="sm" onClick={handleCopyLink}>
-                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                {copied ? 'Copiado' : 'Copiar'}
-              </Button>
-            </div>
-
-            <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
-              <Link to="/my-wishes" className="flex-1">
-                <Button className="w-full">
-                  Añadir mis deseos
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-              </Link>
-              <Link to="/my-result" className="flex-1">
-                <Button variant="secondary" className="w-full">
-                  Ir a mi resultado
-                </Button>
-              </Link>
-            </div>
-          </Card>
-        </div>
       )}
     </div>
   );

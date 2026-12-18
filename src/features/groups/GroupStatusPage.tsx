@@ -2,59 +2,60 @@ import { Link } from 'react-router-dom';
 import { ShieldCheck, Info } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { useAuth } from '../../lib/auth';
 
 export function GroupStatusPage() {
+  const { session } = useAuth();
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Estados del sorteo y privacidad</h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Cómo funciona el ciclo de vida de un grupo y qué garantiza este MVP.
-        </p>
+        <h1 className="text-2xl font-bold text-slate-900">Cómo funciona y privacidad</h1>
+        <p className="text-sm text-slate-600 mt-1">El ciclo de vida de un sorteo y qué datos ve cada persona.</p>
       </div>
 
       <Card className="space-y-3">
         <div className="flex items-center gap-2 text-base font-semibold text-slate-900">
           <Info className="w-5 h-5 text-rose-600" />
-          Estados de un grupo
+          Pasos de un sorteo
         </div>
-        <ul className="space-y-2.5 text-sm text-slate-700">
+        <ol className="space-y-2.5 text-sm text-slate-700 list-decimal pl-5">
           <li>
-            <strong className="text-emerald-700">OPEN (Abierto):</strong> se aceptan participantes
-            con nombres únicos y cada uno puede editar hasta 5 deseos.
+            <strong>Inscripciones abiertas:</strong> el organizador comparte el enlace de invitación. Cada persona entra
+            con su cuenta (o la crea) y añade hasta 5 deseos. El organizador puede editar el sorteo y quitar
+            participantes.
           </li>
           <li>
-            <strong className="text-amber-800">CLOSED (Cerrado):</strong> bloquea nuevas altas y
-            ediciones de deseos (requiere al menos 3 participantes) para preparar el sorteo.
+            <strong>Inscripciones cerradas:</strong> ya no se une nadie ni cambian los deseos. Hacen falta al menos 3
+            participantes. Si falta alguien, el organizador puede reabrirlas.
           </li>
           <li>
-            <strong className="text-rose-700">DRAWN (Sorteado):</strong> sorteo definitivo sin
-            autorregalos ni intercambios mutuos. Cada participante consulta solo su destino.
+            <strong>Sorteo realizado:</strong> definitivo, sin autorregalos ni parejas recíprocas (A ↔ B). Cada
+            participante ve en su cuenta a quién le regala y su lista de deseos.
           </li>
           <li>
-            <strong className="text-slate-700">CANCELLED (Cancelado):</strong> el grupo se canceló
-            antes de sortear y no se generan asignaciones.
+            <strong>Cancelado:</strong> el organizador puede cancelar o borrar un sorteo que aún no se ha realizado.
           </li>
-        </ul>
+        </ol>
       </Card>
 
       <Card className="space-y-3">
         <div className="flex items-center gap-2 text-base font-semibold text-slate-900">
           <ShieldCheck className="w-5 h-5 text-rose-600" />
-          Privacidad y alcance técnico
+          Privacidad
         </div>
-        <p className="text-sm text-slate-600 leading-relaxed">
-          El organizador gestiona los tiempos y ve quién está inscrito, pero la aplicación no le
-          muestra el listado de asignaciones. Cada participante accede únicamente a su propio
-          resultado mediante su token privado.
-        </p>
+        <ul className="space-y-2 text-sm text-slate-600 leading-relaxed list-disc pl-5">
+          <li>Cada participante solo ve su propia asignación. El organizador tampoco ve quién regala a quién.</li>
+          <li>Los participantes de un sorteo ven los nombres de los demás y cuántos deseos tiene cada uno, no su contenido.</li>
+          <li>Solo el organizador ve el enlace de invitación y puede cambiarlo si se ha compartido donde no debía.</li>
+        </ul>
         <p className="text-xs text-slate-500 leading-relaxed">
-          Nota de transparencia: este MVP no promete anonimato técnico absoluto frente a una
-          administración de infraestructura con acceso directo a la base de datos.
+          Nota de transparencia: quien administra la infraestructura (la base de datos) podría técnicamente consultar
+          las asignaciones.
         </p>
         <div className="pt-2">
-          <Link to="/create">
-            <Button>Crear un sorteo</Button>
+          <Link to={session ? '/create' : '/register'}>
+            <Button>{session ? 'Crear un sorteo' : 'Crear cuenta'}</Button>
           </Link>
         </div>
       </Card>
