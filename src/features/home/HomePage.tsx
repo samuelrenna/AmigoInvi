@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { ArrowRight, Lock, Shield, Users, Sparkles } from 'lucide-react';
+import { ArrowRight, Lock, Shield, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { inputClass } from '../../components/ui/Field';
@@ -29,10 +29,6 @@ export function HomePage() {
   return (
     <div className="space-y-10">
       <section className="text-center max-w-2xl mx-auto space-y-5 pt-2">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-          <Sparkles className="w-3.5 h-3.5" />
-          Sorteos limpios y privados
-        </span>
         <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900">
           Organiza tu Amigo Invisible en minutos
         </h1>
