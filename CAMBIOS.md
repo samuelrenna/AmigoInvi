@@ -251,16 +251,44 @@ Supabase ya no muestra ningún aviso de seguridad, salvo "RLS activado sin polí
 ### Pasos manuales en el panel de Supabase
 - **Hecho (18/12/2026): "Confirm email" desactivado** en [Authentication → Sign In / Providers → Email](https://supabase.com/dashboard/project/lvbswvyipxirflcvdcgc/auth/providers). Es imprescindible: el plan gratuito solo envía correos a los miembros del equipo de Supabase, así que con la confirmación activada nadie más podría terminar el registro. Comprobado: registrarse ya devuelve la sesión al momento.
 - Opcional: activar **"Leaked password protection"**, que impide usar contraseñas filtradas en internet. Está en la configuración de contraseñas de Auth y puede requerir un plan de pago.
-- Al publicar en Vercel: añadir la URL pública en **Authentication → URL Configuration** (Site URL).
+- Recomendado: subir la **longitud mínima de contraseña a 8 o más** en Authentication → Providers → Email. La web ya exige 8, pero quien llame directamente a Supabase podría usar 6, el mínimo por defecto.
+- Añadir la URL pública en **Authentication → URL Configuration** (ver sección 7).
 
 ---
 
-## 7. Pendiente (siguiente fase)
+## 7. Publicación — 18/12/2026 (hecha)
 
-### Vercel
-1. Subir el repositorio a GitHub.
-2. Importarlo en Vercel. `vercel.json` ya configura el build (`npm run build`) y la salida (`dist`).
-3. Añadir en Vercel las variables `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
+### Dónde está
+- **Web**: https://amigoinvi.vercel.app (proyecto `amigoinvi` en Vercel).
+- **Código**: https://github.com/samuelrenna/AmigoInvi, rama `main`. Vercel está conectado al repositorio: **cada `git push` a `main` publica la web sola**.
+
+### Cómo se hizo
+1. Antes de subir el código se limpió el historial: sin firmas de asistente en los commits y sin la contraseña de prueba antigua. Se comprobó que en todo el historial no hay ninguna clave ni ningún `.env`.
+2. Se subió `main` a GitHub. En este PC, Git usa el almacén de certificados de Windows (`http.sslBackend=schannel`, solo en este repositorio), porque el de Git Bash no reconocía el certificado de GitHub.
+3. El repositorio se importó desde vercel.com. El conector de Vercel de Claude no tiene permiso para crear proyectos ni leer variables en tu equipo.
+4. Variables en Vercel (Production y Preview), **solo estas dos**:
+   - `VITE_SUPABASE_URL`;
+   - `VITE_SUPABASE_ANON_KEY` (la clave *publicable*).
+
+   Son públicas por diseño, porque van dentro de la web. Vercel muestra un aviso amarillo para las variables `VITE_`: es normal.
+5. **No** se añadió la integración "Supabase" que ofrece Vercel. Crearía otra base de datos y metería claves secretas (`service_role`, conexión a Postgres) en el proyecto.
+
+### Seguridad del despliegue
+- `.vercelignore` impide que lleguen a Vercel `.env*`, `supabase/`, `tests/` y la documentación. Se ve en el log del build: "Removed 19 ignored files".
+- Comprobado en la web publicada:
+  - el JavaScript contiene la URL y la clave publicable, y **ninguna clave secreta**;
+  - las direcciones `/.env.local`, `/supabase/...` y `/tests/...` no exponen nada: solo devuelven la página de la web;
+  - las cabeceras `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` y `Referrer-Policy: no-referrer` están activas;
+  - la web habla con las Edge Functions desde el dominio público: un enlace de invitación inventado devuelve "no válido", como debe.
+
+### Recordatorios
+- Si alguna vez añades una variable a Vercel, **nunca** pongas la `service_role` ni nada que empiece por `sb_secret_` en una variable `VITE_`: se publicaría.
+- Si cambias las variables en Vercel, hay que volver a desplegar (Deployments → ⋯ → Redeploy).
+- Paso manual pendiente en Supabase: **Authentication → URL Configuration → Site URL** = `https://amigoinvi.vercel.app`.
+
+---
+
+## 8. Pendiente (siguiente fase)
 
 ### Cuentas
 - Recuperar contraseña ("He olvidado mi contraseña"), confirmación de email y avisos por correo necesitan un servicio de correo propio, por ejemplo Resend, configurado como SMTP en Supabase.
