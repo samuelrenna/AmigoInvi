@@ -249,7 +249,7 @@ Supabase ya no muestra ningún aviso de seguridad, salvo "RLS activado sin polí
    ```
 
 ### Pasos manuales en el panel de Supabase
-- **Imprescindible: desactivar "Confirm email"** en [Authentication → Sign In / Providers → Email](https://supabase.com/dashboard/project/lvbswvyipxirflcvdcgc/auth/providers). El plan gratuito solo envía correos a los miembros del equipo de Supabase, así que con la confirmación activada nadie más puede terminar el registro. Al probarlo, Supabase respondió "email rate limit exceeded": la confirmación **sigue activada**.
+- **Hecho (18/12/2026): "Confirm email" desactivado** en [Authentication → Sign In / Providers → Email](https://supabase.com/dashboard/project/lvbswvyipxirflcvdcgc/auth/providers). Es imprescindible: el plan gratuito solo envía correos a los miembros del equipo de Supabase, así que con la confirmación activada nadie más podría terminar el registro. Comprobado: registrarse ya devuelve la sesión al momento.
 - Opcional: activar **"Leaked password protection"**, que impide usar contraseñas filtradas en internet. Está en la configuración de contraseñas de Auth y puede requerir un plan de pago.
 - Al publicar en Vercel: añadir la URL pública en **Authentication → URL Configuration** (Site URL).
 
