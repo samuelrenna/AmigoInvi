@@ -1,0 +1,13 @@
+# Lo que NO se sube a Vercel: secretos, backend, pruebas y documentación.
+# Vercel solo necesita el código de la web (src/, public/, index.html y configuración).
+.env
+.env.*
+!.env.example
+*.local
+supabase/
+tests/
+node_modules/
+dist/
+.vscode/
+.claude/
+CAMBIOS.md

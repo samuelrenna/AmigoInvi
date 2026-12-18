@@ -15,7 +15,13 @@ const env = Object.fromEntries(
 );
 const URL_ = env.VITE_SUPABASE_URL;
 const KEY = env.VITE_SUPABASE_ANON_KEY;
-const PASSWORD = process.env.E2E_PASSWORD ?? 'CAMBIA_ESTA_CONTRASENA';
+// La contraseña de las cuentas de prueba no se guarda en el repositorio: pásala por variable de entorno
+// (la misma que pusiste en seed-users.sql).
+const PASSWORD = process.env.E2E_PASSWORD;
+if (!PASSWORD) {
+  console.error('Falta E2E_PASSWORD. Ejemplo (PowerShell): $env:E2E_PASSWORD = "tu-contraseña"; npm run test:e2e');
+  process.exit(1);
+}
 
 let passed = 0;
 let failed = 0;
