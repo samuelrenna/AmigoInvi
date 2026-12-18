@@ -27,7 +27,10 @@ function translateAuthError(message: string): string {
     return 'Ya existe una cuenta con ese email. Inicia sesión.';
   }
   if (m.includes('email not confirmed')) return 'Tu email aún no está confirmado.';
-  if (m.includes('password should be at least')) return 'La contraseña es demasiado corta.';
+  if (m.includes('password should be at least')) return 'La contraseña es demasiado corta (mínimo 8 caracteres).';
+  if (m.includes('password should contain')) {
+    return 'La contraseña debe tener al menos una minúscula, una mayúscula, un número y un símbolo.';
+  }
   if (m.includes('weak') && m.includes('password')) return 'La contraseña es demasiado débil; usa una más larga.';
   if (m.includes('rate limit')) return 'Demasiados intentos seguidos. Espera unos minutos y vuelve a probar.';
   if (m.includes('is invalid') && m.includes('email')) return 'Ese email no es válido.';

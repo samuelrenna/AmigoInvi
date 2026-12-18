@@ -10,6 +10,16 @@ import { getPendingInvite, safeNextPath } from '../../lib/utils';
 
 const MIN_PASSWORD = 8;
 
+// Mismos requisitos que tiene configurados Supabase Auth (Password requirements):
+// minúscula, mayúscula, número y uno de estos símbolos.
+const PASSWORD_RULES: { label: string; test: (p: string) => boolean }[] = [
+  { label: `${MIN_PASSWORD} caracteres o más`, test: (p) => p.length >= MIN_PASSWORD },
+  { label: 'una minúscula', test: (p) => /[a-z]/.test(p) },
+  { label: 'una mayúscula', test: (p) => /[A-Z]/.test(p) },
+  { label: 'un número', test: (p) => /[0-9]/.test(p) },
+  { label: 'un símbolo (por ejemplo ! ? @ # $ % * . -)', test: (p) => /[!@#$%^&*()_+\-=[\]{};'\\:"|<>?,./`~]/.test(p) },
+];
+
 export function RegisterPage() {
   const { session, loading, signUp } = useAuth();
   const navigate = useNavigate();
@@ -32,8 +42,9 @@ export function RegisterPage() {
       setError('Indica tu nombre.');
       return;
     }
-    if (password.length < MIN_PASSWORD) {
-      setError(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`);
+    const missing = PASSWORD_RULES.filter((r) => !r.test(password)).map((r) => r.label);
+    if (missing.length > 0) {
+      setError(`A la contraseña le falta: ${missing.join(', ')}.`);
       return;
     }
     setSubmitting(true);
@@ -91,10 +102,19 @@ export function RegisterPage() {
             autoComplete="new-password"
             required
             minLength={MIN_PASSWORD}
-            hint={`Mínimo ${MIN_PASSWORD} caracteres.`}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          <ul className="-mt-2 space-y-0.5 text-xs" aria-label="Requisitos de la contraseña">
+            {PASSWORD_RULES.map((rule) => {
+              const ok = rule.test(password);
+              return (
+                <li key={rule.label} className={ok ? 'text-emerald-700' : 'text-slate-500'}>
+                  {ok ? '✓' : '•'} {rule.label}
+                </li>
+              );
+            })}
+          </ul>
 
           {error && <Alert variant="error">{error}</Alert>}
 
